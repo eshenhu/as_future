@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts")
+
+# The test support library (docs/spec.md, area TS): the test runtime with its single TestExecutor and virtual clock,
+# processEvents(), TestPromise, the tracers, and the gtest fixture that starts and ends a runtime generation per test. Never linked into
+# production code.
+cc_library(
+    name = "testing",
+    testonly = True,
+    srcs = [
+        "src/test_executor.cpp",
+        "src/tracer.cpp",
+    ],
+    hdrs = [
+        "include/as/testing/fixture.h",
+        "include/as/testing/test_executor.h",
+        "include/as/testing/test_promise.h",
+        "include/as/testing/tracer.h",
+    ],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:assert",
+        "//:executor",
+        "//:future",
+        "//:function",
+        "//:slow_task_limits",
+        "//:task_runner",
+        "//:timer",
+        "//log:api",
+        "@googletest//:gtest",
+    ],
+)
+
+# The gmock action ReturnFuture (docs/spec.md, AS-TS-007). Separate from //testing, which stays gtest-only: only tests
+# that use gmock depend on it.
+cc_library(
+    name = "gmock",
+    testonly = True,
+    hdrs = ["include/as/testing/return_future.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":testing",
+        "//:future",
+        "@googletest//:gtest",
+    ],
+)

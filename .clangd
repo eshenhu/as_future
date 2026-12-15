@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+#
+# Bazel cc_library targets use strip_include_prefix = "include", so sources use #include "as/...".
+# compile_flags.txt sets the compile directory to the repository root. These
+# flags are appended for the same include roots when compile_commands.json is absent.
+
+CompileFlags:
+  Add:
+    - -std=c++20
+    - -Iinclude
+    - -Ilog/include
+    - -Iadapters/asio/include

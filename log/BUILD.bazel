@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts")
+
+package(default_visibility = ["//visibility:public"])
+
+# The logging facade. The core library depends on this and on no backend (AS-LG-010).
+# A program that uses it must also link exactly one backend: depend on //log:backend.
+cc_library(
+    name = "api",
+    srcs = ["src/log.cpp"],
+    hdrs = [
+        "include/as/log/backend.h",
+        "include/as/log/context.h",
+        "include/as/log/level.h",
+        "include/as/log/log.h",
+        "include/as/log/sink.h",
+    ],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    # Headers are checked through the .cpp files that include them (see HeaderFilterRegex in .clang-tidy).
+    tags = ["no-clang-tidy-headers"],
+    deps = ["//:format"],
+)
+
+# Selects the backend that provides the default sink. Override with --//log:backend=//log:null.
+label_flag(
+    name = "backend",
+    build_setting_default = ":spdlog",
+)
+
+# alwayslink: nothing but //log:api refers to the backend's createDefaultSink(), and static libraries are searched in
+# dependency order, so the backend object must be pulled in unconditionally.
+# The default backend. spdlog must format with std::format, not fmt: the flag `--@spdlog//:use_fmt=false` (in .bazelrc) makes
+# the BCR module define SPDLOG_USE_STD_FORMAT on every target that depends on it, and the source fails to compile otherwise.
+# A project that depends on this target has to pass the same flag.
+cc_library(
+    name = "spdlog",
+    srcs = ["backends/spdlog/spdlog_sink.cpp"],
+    alwayslink = True,
+    copts = as_copts(),
+    deps = [
+        ":api",
+        "@spdlog",
+    ],
+)
+
+cc_library(
+    name = "stderr",
+    srcs = ["backends/stderr/stderr_sink.cpp"],
+    alwayslink = True,
+    copts = as_copts(),
+    deps = [":api"],
+)
+
+cc_library(
+    name = "null",
+    srcs = ["backends/null/null_sink.cpp"],
+    alwayslink = True,
+    copts = as_copts(),
+    deps = [":api"],
+)

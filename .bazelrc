@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+common --enable_bzlmod
+
+build --cxxopt=-std=c++20
+build --host_cxxopt=-std=c++20
+build --incompatible_strict_action_env
+
+# spdlog formats with std::format, never with fmt. The BCR module defaults to fmt (`use_fmt=True`); with False it defines
+# SPDLOG_USE_STD_FORMAT on every target that depends on it and does not link @fmt. //log:spdlog checks the define.
+build --@spdlog//:use_fmt=false
+
+# macOS: libc++ marks the floating-point std::to_chars (used by std::format) as introduced in macOS 13.3, so a
+# lower deployment target does not compile. This is the minimum macOS version the library supports.
+build --macos_minimum_os=13.3
+build --host_macos_minimum_os=13.3
+test --test_output=errors
+test --test_summary=short
+
+# --config=ci: CI defaults. Warnings in our own targets become errors (see //bazel:warnings_as_errors).
+build:ci --//bazel:warnings_as_errors=true
+build:ci --show_timestamps
+test:ci --test_output=errors
+
+# --config=opt: optimized build with fortify.
+build:opt --compilation_mode=opt
+build:opt --copt=-U_FORTIFY_SOURCE
+build:opt --copt=-D_FORTIFY_SOURCE=2
+
+# Sanitizers. Combine freely, except asan with tsan: --config=asan --config=ubsan.
+build:asan --copt=-fsanitize=address
+build:asan --copt=-fno-omit-frame-pointer
+build:asan --linkopt=-fsanitize=address
+build:asan --strip=never
+# libstdc++'s get_temporary_buffer (std::stable_sort in googletest) pairs new(nothrow) with delete, which ASan flags.
+test:asan --test_env=ASAN_OPTIONS=alloc_dealloc_mismatch=0
+
+build:ubsan --copt=-fsanitize=undefined
+build:ubsan --copt=-fno-sanitize-recover=undefined
+build:ubsan --copt=-fno-omit-frame-pointer
+build:ubsan --linkopt=-fsanitize=undefined
+# Bazel links through the C driver, so the C++ UBSan runtime (vptr checks) must be requested explicitly.
+build:ubsan --linkopt=-fsanitize-link-c++-runtime
+build:ubsan --strip=never
+
+build:tsan --copt=-fsanitize=thread
+build:tsan --copt=-fno-omit-frame-pointer
+build:tsan --linkopt=-fsanitize=thread
+build:tsan --strip=never
+
+# --config=clang-tidy: run clang-tidy on our own targets (not on external dependencies).
+# Needs clang-tidy on PATH. On macOS with Homebrew LLVM, put /opt/homebrew/opt/llvm/bin on PATH
+# through user.bazelrc (--action_env=PATH=...).
+build:clang-tidy --aspects=@bazel_clang_tidy//clang_tidy:clang_tidy.bzl%clang_tidy_aspect
+build:clang-tidy --output_groups=report
+build:clang-tidy --@bazel_clang_tidy//:clang_tidy_config=//:clang_tidy_config
+
+try-import %workspace%/user.bazelrc

@@ -1,0 +1,802 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts", "as_linkopts")
+
+# Sink that always writes to stderr, so that death tests can match the abort message with any //log:backend.
+cc_library(
+    name = "stderr_test_sink",
+    testonly = True,
+    hdrs = ["stderr_test_sink.h"],
+    copts = as_copts(),
+    tags = ["no-clang-tidy-headers"],
+    deps = ["//log:api"],
+)
+
+# Sink that keeps every message, so that tests can check what was logged.
+cc_library(
+    name = "recording_sink",
+    testonly = True,
+    hdrs = ["recording_sink.h"],
+    copts = as_copts(),
+    tags = ["no-clang-tidy-headers"],
+    deps = ["//log:api"],
+)
+
+# The typed conformance suite of the Executor contract. Each executor instantiates it in its own test binary.
+cc_library(
+    name = "executor_conformance",
+    testonly = True,
+    hdrs = ["executor_conformance.h"],
+    copts = as_copts(),
+    tags = ["no-clang-tidy-headers"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":recording_sink",
+        ":stderr_test_sink",
+        "//:executor",
+        "//log:api",
+        "@googletest//:gtest",
+    ],
+)
+
+# The typed timer suite, for every executor that arms timers on the shared task queue.
+cc_library(
+    name = "timer_suite",
+    testonly = True,
+    hdrs = ["timer_suite.h"],
+    copts = as_copts(),
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":recording_sink",
+        ":stderr_test_sink",
+        "//:executor",
+        "//:slow_task_limits",
+        "//:thread",
+        "//:timer",
+        "//log:api",
+        "@googletest//:gtest",
+    ],
+)
+
+# The typed slow-task warning suite (AS-EX-019), for every executor built on the shared task runner.
+cc_library(
+    name = "slow_task_warnings",
+    testonly = True,
+    hdrs = ["slow_task_warnings.h"],
+    copts = as_copts(),
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":recording_sink",
+        "//:executor",
+        "//:slow_task_limits",
+        "//:task_runner",
+        "//log:api",
+        "@googletest//:gtest",
+    ],
+)
+
+cc_test(
+    name = "event_loop_test",
+    srcs = ["event_loop_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":executor_conformance",
+        "//:event_loop",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "timer_test",
+    srcs = ["timer_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":timer_suite",
+        "//:event_loop",
+        # TearDown calls Runtime::terminate(), and runtime.cpp references the default factory.
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "slow_task_warnings_test",
+    srcs = ["slow_task_warnings_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":slow_task_warnings",
+        "//:event_loop",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The conformance and slow-task suites for the asio executor, plus its ioContext() integration. Links the executor, not
+# //adapters/asio:factory, so it also builds with --//executor:default_factory=//executor:event_loop.
+cc_test(
+    name = "asio_executor_test",
+    srcs = ["asio_executor_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":executor_conformance",
+        ":slow_task_warnings",
+        ":timer_suite",
+        "//adapters/asio:asio_executor",
+        # The timer suite ends each test with Runtime::terminate().
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# POSIX signals on AsioExecutor with real raise() calls (AS-PS-001..006); EventLoop and TestExecutor stay without them.
+cc_test(
+    name = "posix_signal_test",
+    srcs = ["posix_signal_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:event_loop",
+        "//:signal_capable",
+        "//adapters/asio:asio_executor",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The runtime with the default factory selected by //executor:default_factory. The define tells the test which executor
+# type the selected factory creates (AS-RT-008).
+cc_test(
+    name = "runtime_test",
+    srcs = ["runtime_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    local_defines = select({
+        "//executor:default_factory_is_event_loop": ["AS_EXPECT_EVENT_LOOP_DEFAULT"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":stderr_test_sink",
+        "//:event_loop",
+        "//adapters/asio:asio_executor",
+        "//:executor",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Thread with the default factory selected by //executor:default_factory, and with a factory the test installs.
+cc_test(
+    name = "thread_test",
+    srcs = ["thread_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:event_loop",
+        "//:executor",
+        "//:thread",
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "assert_test",
+    srcs = ["assert_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:assert",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The same tests in a release build: -DNDEBUG and -O2, to show that assertThat and fail still abort (AS-AT-001, AS-AT-006).
+cc_test(
+    name = "assert_release_test",
+    srcs = ["assert_test.cpp"],
+    copts = as_copts() + [
+        "-DAS_EXPECT_NDEBUG",
+        "-DNDEBUG",
+        "-O2",
+    ],
+    linkopts = as_linkopts(),
+    deps = [
+        "//:assert",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "function_test",
+    srcs = ["function_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:function",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "expected_test",
+    srcs = ["expected_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:expected",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The same tests compiled with exceptions disabled: the header cannot contain `throw`, `try` or `catch`, so the type never
+# throws (AS-ER-003). The test file itself uses no exceptions.
+cc_test(
+    name = "expected_no_exceptions_test",
+    srcs = ["expected_test.cpp"],
+    copts = as_copts() + ["-fno-exceptions"],
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:expected",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "format_test",
+    srcs = ["format_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:format",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "log_test",
+    srcs = ["log_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//log:api",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "log_stderr_test",
+    srcs = ["log_stderr_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//log:api",
+        "//log:stderr",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "log_spdlog_test",
+    srcs = ["log_spdlog_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//log:api",
+        "//log:spdlog",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "log_null_test",
+    srcs = ["log_null_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//log:api",
+        "//log:null",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "version_test",
+    srcs = ["version_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:as",
+        # //:as contains the context, which asks the runtime for an executor: a program that links it selects the factory.
+        "//executor:default_factory",
+        # //:as depends on the log facade only; a test program links one backend.
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The executor conformance suite and the timer suite for TestExecutor (AS-TS-002, AS-TM-031). They run it with an injected or
+# real clock, which TestExecutor accepts for exactly this purpose.
+cc_test(
+    name = "test_executor_test",
+    srcs = ["test_executor_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":executor_conformance",
+        ":timer_suite",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The test runtime: the fixture, the virtual clock and processEvents() (docs/spec.md, area TS).
+cc_test(
+    name = "process_events_test",
+    srcs = ["process_events_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:event_loop",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The minimal Context: executor, stop on destruction and post (docs/spec.md, area CX).
+cc_test(
+    name = "context_test",
+    srcs = ["context_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:context",
+        "//:event_loop",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Context::bind (docs/spec.md, area CX): inline and posted calls, shared callable, flattening, exceptions.
+cc_test(
+    name = "bind_test",
+    srcs = ["bind_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:context",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Context::bindDeferred (docs/spec.md, area CX): always posted, shared callable, stop releases captures.
+cc_test(
+    name = "bind_deferred_test",
+    srcs = ["bind_deferred_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:context",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# as::testing::TestPromise (docs/spec.md, AS-TS-006): flags, copies, void and move-only results, abort contracts.
+cc_test(
+    name = "test_promise_test",
+    srcs = ["test_promise_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:context",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# ReturnFuture gmock action (docs/spec.md, AS-TS-007): mocked methods that return futures.
+cc_test(
+    name = "return_future_test",
+    srcs = ["return_future_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:context",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "//testing:gmock",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# MoveTracer and CopyTracer (docs/spec.md, AS-TS-008): shared counts, sequence numbers, lifecycle logging.
+cc_test(
+    name = "tracer_test",
+    srcs = ["tracer_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":recording_sink",
+        "//executor:default_factory",
+        "//log:api",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Promise, Future and the shared state: fulfilment, ready futures, contract violations and the broken state.
+cc_test(
+    name = "promise_test",
+    srcs = ["promise_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Future::then(): continuation on the context's executor, chaining, and the broken paths (docs/spec.md, areas FP and BK).
+cc_test(
+    name = "then_test",
+    srcs = ["then_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Future<Future<U>>: ready construction, then() on the nested type and unwrap() (docs/spec.md, AS-FP-012, 017-019).
+cc_test(
+    name = "nested_future_test",
+    srcs = ["nested_future_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# FutureExpected, PromisedExpected and Future::whenOk() (docs/spec.md, AS-WO-001..008).
+cc_test(
+    name = "when_ok_test",
+    srcs = ["when_ok_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:expected",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# whenAll (docs/spec.md, AS-CM-001..004, 016): order, void and move-only results, context thread, broken inputs, stop.
+cc_test(
+    name = "when_all_test",
+    srcs = ["when_all_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:composition",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# whenAny (docs/spec.md, AS-CM-004..007, 016, 017): first wins, ties, single fulfilment, broken inputs, stop.
+cc_test(
+    name = "when_any_test",
+    srcs = ["when_any_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:composition",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# makeTimeout, expiresIn and the when-all/when-any timeout patterns (docs/spec.md, AS-CM-008..012, 016, AS-TM-033).
+cc_test(
+    name = "timeout_test",
+    srcs = ["timeout_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:composition",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# execute(context, f, args...) (docs/spec.md, AS-CM-013, 014): posted, decayed copies, result types, stop, throwing f.
+cc_test(
+    name = "execute_context_test",
+    srcs = ["execute_context_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:composition",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# execute(thread, f, args...) (docs/spec.md, AS-CM-015): runs on a real Thread under the default runtime, joins instead of sleeping.
+cc_test(
+    name = "execute_thread_test",
+    srcs = ["execute_thread_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:composition",
+        "//:executor",
+        "//:future",
+        "//:thread",
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Future::map(): inline continuation, noexcept concept, and its broken paths (docs/spec.md, areas FP and BK).
+cc_test(
+    name = "map_test",
+    srcs = ["map_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:future",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Signal and Subscription, synchronous subscribers (docs/spec.md, areas SG and SB).
+cc_test(
+    name = "signal_test",
+    srcs = ["signal_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:signal",
+        # //:signal's headers depend on Context and Future. On Linux those are shared libraries, so this test links the
+        # executor runtime and the log facade even though it never calls thisThread() or logs.
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Signal, contextual subscribers (docs/spec.md, area SG: AS-SG-007 to 010 and 013).
+cc_test(
+    name = "signal_context_test",
+    srcs = ["signal_context_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:context",
+        "//:signal",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Signal::next() (docs/spec.md, area SG: AS-SG-011 and 012).
+cc_test(
+    name = "signal_next_test",
+    srcs = ["signal_next_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:context",
+        "//:future",
+        "//:signal",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Attribute (docs/spec.md, area AB: AS-AB-001 to 009).
+cc_test(
+    name = "attribute_test",
+    srcs = ["attribute_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:context",
+        "//:signal",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Options over Boost.Program_options (docs/spec.md, area OP).
+cc_test(
+    name = "options_test",
+    srcs = ["options_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//app:options",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Application core and facade (docs/spec.md, area AP), on the test executor and its virtual clock.
+cc_library(
+    name = "recording_executor",
+    testonly = True,
+    hdrs = ["recording_executor.h"],
+    copts = as_copts(),
+    tags = ["no-clang-tidy-headers"],
+    deps = ["//:executor"],
+)
+
+cc_test(
+    name = "application_core_test",
+    srcs = ["application_core_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":recording_executor",
+        ":recording_sink",
+        ":stderr_test_sink",
+        "//:executor",
+        "//:future",
+        "//app:application_core",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "builtin_options_test",
+    srcs = ["builtin_options_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//app:builtin_options",
+        "//log:backend",
+        "//log:api",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "application_test",
+    srcs = ["application_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":recording_executor",
+        ":stderr_test_sink",
+        "//:executor",
+        "//:future",
+        "//app:application",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Application::run() over the default runtime (AsioExecutor), with real signals and helper threads (AS-AP-005, 014, 015).
+cc_test(
+    name = "application_run_test",
+    srcs = ["application_run_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stderr_test_sink",
+        "//:event_loop",
+        "//:executor",
+        "//:future",
+        "//app:application",
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The smallest program on Application: it keeps the usage example compiling. Not a test; run it by hand.
+cc_binary(
+    name = "application_main",
+    srcs = ["application_main.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:future",
+        "//app:application",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)

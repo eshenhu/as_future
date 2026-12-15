@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+#
+# clangd uses the directory of this file as the compile directory. Without it,
+# the fallback command runs from the source file's directory, so -Iinclude
+# looks for src/include instead of the repository include/.
+
+-std=c++20
+-Iinclude
+-Ilog/include
+-Iadapters/asio/include

@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["copts.bzl"])
+
+# Turn warnings into errors for this repository's own targets (--config=ci).
+bool_flag(
+    name = "warnings_as_errors",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "werror",
+    flag_values = {":warnings_as_errors": "True"},
+)
+
+config_setting(
+    name = "gcc",
+    flag_values = {"@rules_cc//cc/compiler": "gcc"},
+)
+
+config_setting(
+    name = "clang",
+    flag_values = {"@rules_cc//cc/compiler": "clang"},
+)
+
+config_setting(
+    name = "linux",
+    constraint_values = ["@platforms//os:linux"],
+)

@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts")
+
+package(default_visibility = ["//visibility:public"])
+
+# The application layer (docs/spec.md, areas AP and OP). It depends on the core; the core never depends on it (ADR-0012).
+# Options: parsed with Boost.Program_options, which is an implementation detail. The public header includes no Boost
+# header (AS-OP-006), so Boost is an implementation_dep and its include path does not reach users of this target.
+cc_library(
+    name = "options",
+    srcs = ["src/options.cpp"],
+    hdrs = ["include/as/app/options.h"],
+    copts = as_copts(),
+    implementation_deps = ["@boost.program_options"],
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        "//:assert",
+        "//:expected",
+    ],
+)
+
+# The exit codes of Application (AS-AP-018).
+cc_library(
+    name = "exit_code",
+    hdrs = ["include/as/app/exit_code.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+)
+
+# The start and stop logic of Application (AS-AP-010 to AS-AP-013, AS-AP-016), on a given executor. Internal: the header is in
+# detail/, and `run()` (ticket 06) is its only user besides the tests.
+cc_library(
+    name = "application_core",
+    srcs = ["src/application_core.cpp"],
+    hdrs = ["include/as/app/detail/application_core.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":exit_code",
+        ":options",
+        "//:assert",
+        "//:context",
+        "//:executor",
+        "//:function",
+        "//:future",
+        "//:timer",
+        "//log:api",
+    ],
+)
+
+# The built-in options and the step that runs before any runtime starts (AS-AP-006 to AS-AP-009). Internal.
+cc_library(
+    name = "builtin_options",
+    srcs = ["src/builtin_options.cpp"],
+    hdrs = ["include/as/app/detail/builtin_options.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":exit_code",
+        ":options",
+        "//log:api",
+    ],
+)
+
+# The public Application class (AS-AP-001 to AS-AP-003, AS-AP-010, AS-AP-017, AS-AP-018).
+cc_library(
+    name = "application",
+    srcs = ["src/application.cpp"],
+    hdrs = [
+        "include/as/app/application.h",
+        "include/as/app/detail/application_access.h",
+    ],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":application_core",
+        ":builtin_options",
+        ":options",
+        "//:assert",
+        "//:context",
+        "//:executor",
+        "//:function",
+        "//:future",
+        "//:signal_capable",
+        "//log:api",
+    ],
+)
+
+# The public headers of //app, for the include scan of AS-OP-006 (test/build).
+filegroup(
+    name = "public_headers",
+    srcs = glob(["include/**/*.h"]),
+)

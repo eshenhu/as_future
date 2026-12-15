@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts")
+
+package(default_visibility = ["//visibility:public"])
+
+# Selects the factory that createDefaultExecutorFactory() returns: standalone asio by default (AS-RT-008). Override with
+# --//executor:default_factory=//executor:event_loop.
+label_flag(
+    name = "default_factory",
+    build_setting_default = "//adapters/asio:factory",
+)
+
+# Lets tests know which executor type the selected default factory creates.
+config_setting(
+    name = "default_factory_is_event_loop",
+    flag_values = {":default_factory": ":event_loop"},
+)
+
+# alwayslink: nothing but //:executor refers to createDefaultExecutorFactory(), and static libraries are searched in
+# dependency order, so the factory object must be pulled in unconditionally.
+cc_library(
+    name = "event_loop",
+    srcs = ["event_loop_factory.cpp"],
+    alwayslink = True,
+    copts = as_copts(),
+    deps = [
+        "//:event_loop",
+        "//:executor",
+    ],
+)

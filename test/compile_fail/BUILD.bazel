@@ -1,0 +1,325 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:compile_fail.bzl", "as_compile_attempt", "as_compile_fail_test", "as_compile_pass_test")
+
+exports_files(["check_compile_fail.sh"])
+
+# Harness self-check: the judge accepts only a snippet that fails with the expected diagnostic.
+as_compile_attempt(
+    name = "compiles_attempt",
+    testonly = True,
+    src = "fixtures/compiles.cpp",
+)
+
+as_compile_attempt(
+    name = "wrong_reason_attempt",
+    testonly = True,
+    src = "fixtures/wrong_reason.cpp",
+)
+
+as_compile_attempt(
+    name = "expected_failure_attempt",
+    testonly = True,
+    src = "fixtures/expected_failure.cpp",
+)
+
+sh_test(
+    name = "harness_selftest",
+    srcs = ["check_compile_fail.sh"],
+    args = [
+        "selftest",
+        "$(location :compiles_attempt)",
+        "$(location :wrong_reason_attempt)",
+        "$(location :expected_failure_attempt)",
+    ],
+    data = [
+        ":compiles_attempt",
+        ":expected_failure_attempt",
+        ":wrong_reason_attempt",
+    ],
+)
+
+# The diagnostic of a violated requires-clause names the function and the unsatisfied constraint. GCC says "no matching
+# function for call to", Clang says "no matching function for call to" and "constraints not satisfied".
+_REJECTED = "no matching function for call to .*%s|%s.*(constraints not satisfied|unsatisfied constraints)"
+
+# AS-CM-004
+as_compile_fail_test(
+    name = "when_all_no_inputs_test",
+    src = "composition_inputs/when_all_no_inputs.cpp",
+    pattern = _REJECTED % ("whenAll", "whenAll"),
+    deps = ["//:composition"],
+)
+
+as_compile_fail_test(
+    name = "when_any_no_inputs_test",
+    src = "composition_inputs/when_any_no_inputs.cpp",
+    pattern = _REJECTED % ("whenAny", "whenAny"),
+    deps = ["//:composition"],
+)
+
+# AS-CM-016
+as_compile_fail_test(
+    name = "when_all_nested_future_test",
+    src = "composition_inputs/when_all_nested_future.cpp",
+    pattern = _REJECTED % ("whenAll", "whenAll"),
+    deps = ["//:composition"],
+)
+
+as_compile_fail_test(
+    name = "when_any_nested_future_test",
+    src = "composition_inputs/when_any_nested_future.cpp",
+    pattern = _REJECTED % ("whenAny", "whenAny"),
+    deps = ["//:composition"],
+)
+
+as_compile_fail_test(
+    name = "expires_in_nested_future_test",
+    src = "composition_inputs/expires_in_nested_future.cpp",
+    pattern = _REJECTED % ("expiresIn", "expiresIn"),
+    deps = ["//:composition"],
+)
+
+# Rules of the Future API (AS-FP-010, FP-022, FP-023, WO-004, WO-007). Each case is one #if branch of future_api.cpp.
+_NO_MATCH = "no matching (member )?function for call to .*%s"
+_NO_MEMBER = "no member named .%s. in|has no member named .%s."
+
+[
+    as_compile_fail_test(
+        name = "future_api_%s_test" % case.lower(),
+        src = "api/future_api.cpp",
+        defines = [case],
+        pattern = pattern,
+        deps = [
+            "//:composition",
+            "//:expected",
+            "//:future",
+        ],
+    )
+    for case, pattern in {
+        "THEN_TWO_ARGUMENTS": _NO_MATCH % "then",
+        "THEN_WRONG_ARGUMENT_TYPE": _NO_MATCH % "then",
+        "THEN_VOID_WITH_ARGUMENT": _NO_MATCH % "then",
+        "THEN_NOT_CALLABLE": _NO_MATCH % "then",
+        "MAP_NOT_NOEXCEPT": _NO_MATCH % "map",
+        "WHEN_OK_RETURNS_PLAIN_VALUE": _NO_MATCH % "whenOk",
+        "WHEN_OK_RETURNS_OTHER_ERROR": _NO_MATCH % "whenOk",
+        "WHEN_OK_ON_PLAIN_FUTURE": _NO_MATCH % "whenOk",
+    }.items()
+]
+
+# AS-FP-023: no blocking API, also with the testing library linked.
+[
+    as_compile_fail_test(
+        name = "future_api_%s_test" % case.lower(),
+        src = "api/future_api.cpp",
+        defines = [case],
+        pattern = _NO_MEMBER % (member, member),
+        deps = [
+            "//:future",
+            "//testing",
+        ],
+    )
+    for case, member in {
+        "NO_GET": "get",
+        "NO_WAIT": "wait",
+        "NO_WAIT_FOR": "waitFor",
+    }.items()
+]
+
+# Types that must not be copied or moved (AS-MF-009, AS-CX-002, AS-TM-002, AS-TH-011). Clang reports a deleted assignment
+# as "overload resolution selected deleted operator '='", GCC as "use of deleted function ...operator=...".
+_DELETED_ASSIGN = "deleted operator|deleted function"
+
+[
+    as_compile_fail_test(
+        name = "ownership_%s_test" % case.lower(),
+        src = "ownership/ownership.cpp",
+        defines = [case],
+        pattern = pattern,
+        deps = [
+            "//:context",
+            "//:function",
+            "//:thread",
+            "//:timer",
+        ],
+    )
+    for case, pattern in {
+        "FUNCTION_COPY_CONSTRUCT": "deleted.*MoveOnlyFunction",
+        "FUNCTION_COPY_ASSIGN": _DELETED_ASSIGN,
+        "CONTEXT_COPY_CONSTRUCT": "deleted.*Context",
+        "CONTEXT_MOVE_CONSTRUCT": "deleted.*Context",
+        "CONTEXT_COPY_ASSIGN": _DELETED_ASSIGN,
+        "CONTEXT_MOVE_ASSIGN": _DELETED_ASSIGN,
+        "TIMER_COPY_CONSTRUCT": "deleted.*Timer",
+        "TIMER_MOVE_CONSTRUCT": "deleted.*Timer",
+        "TIMER_COPY_ASSIGN": _DELETED_ASSIGN,
+        "TIMER_MOVE_ASSIGN": _DELETED_ASSIGN,
+        "THREAD_COPY_CONSTRUCT": "deleted.*Thread",
+        "THREAD_COPY_ASSIGN": _DELETED_ASSIGN,
+    }.items()
+]
+
+# AS-FP-027: dropping the result of a future-creating function fails under -Werror=unused-result.
+[
+    as_compile_fail_test(
+        name = "nodiscard_%s_test" % case.lower(),
+        src = "nodiscard/nodiscard.cpp",
+        copts = ["-Werror=unused-result"],
+        defines = [case],
+        pattern = "unused-result",
+        deps = [
+            "//:composition",
+            "//:expected",
+            "//:future",
+            "//:signal",
+        ],
+    )
+    for case in [
+        "DROP_PROMISE_FUTURE",
+        "DROP_WHEN_ALL",
+        "DROP_WHEN_ANY",
+        "DROP_MAKE_TIMEOUT",
+        "DROP_EXPIRES_IN",
+        "DROP_EXECUTE_CONTEXT",
+        "DROP_EXECUTE_THREAD",
+        "DROP_BIND",
+        "DROP_BIND_DEFERRED",
+        "DROP_SIGNAL_NEXT",
+    ]
+]
+
+# AS-FP-027: then(), map() and whenOk() are not [[nodiscard]], with the same flags.
+[
+    as_compile_pass_test(
+        name = "nodiscard_%s_test" % case.lower(),
+        src = "nodiscard/nodiscard.cpp",
+        copts = ["-Werror=unused-result"],
+        defines = [case],
+        deps = [
+            "//:composition",
+            "//:expected",
+            "//:future",
+            "//:signal",
+        ],
+    )
+    for case in [
+        "KEEP_THEN",
+        "KEEP_MAP",
+        "KEEP_WHEN_OK",
+    ]
+]
+
+# AS-SG-002: a Signal is neither copyable nor movable.
+[
+    as_compile_fail_test(
+        name = "signal_%s_test" % case.lower(),
+        src = "signal/signal.cpp",
+        defines = [case],
+        pattern = pattern,
+        deps = ["//:signal"],
+    )
+    for case, pattern in {
+        "SIGNAL_COPY_CONSTRUCT": "deleted.*Signal",
+        "SIGNAL_MOVE_CONSTRUCT": "deleted.*Signal",
+        "SIGNAL_COPY_ASSIGN": _DELETED_ASSIGN,
+        "SIGNAL_MOVE_ASSIGN": _DELETED_ASSIGN,
+    }.items()
+]
+
+# AS-SG-006: the subscriber must be invocable with the signal's arguments.
+[
+    as_compile_fail_test(
+        name = "signal_%s_test" % case.lower(),
+        src = "signal/signal.cpp",
+        defines = [case],
+        pattern = _NO_MATCH % "subscribe",
+        deps = ["//:signal"],
+    )
+    for case in [
+        "SUBSCRIBE_WRONG_ARGUMENT_TYPE",
+        "SUBSCRIBE_TOO_MANY_PARAMETERS",
+        "SUBSCRIBE_NOT_CALLABLE",
+    ]
+]
+
+# AS-SG-007: the contextual subscriber must be invocable with the signal's arguments.
+[
+    as_compile_fail_test(
+        name = "signal_%s_test" % case.lower(),
+        src = "signal/signal.cpp",
+        defines = [case],
+        pattern = _NO_MATCH % "subscribe",
+        deps = [
+            "//:context",
+            "//:signal",
+        ],
+    )
+    for case in [
+        "CONTEXT_SUBSCRIBE_WRONG_ARGUMENT_TYPE",
+        "CONTEXT_SUBSCRIBE_TOO_MANY_PARAMETERS",
+        "CONTEXT_SUBSCRIBE_NOT_CALLABLE",
+    ]
+]
+
+# AS-SG-006: dropping the Subscription fails under -Werror=unused-result.
+as_compile_fail_test(
+    name = "signal_subscribe_dropped_result_test",
+    src = "signal/signal.cpp",
+    copts = ["-Werror=unused-result"],
+    defines = ["SUBSCRIBE_DROPPED_RESULT"],
+    pattern = "unused-result",
+    deps = ["//:signal"],
+)
+
+# AS-AB-001: T must be copy-constructible and equality-comparable.
+[
+    as_compile_fail_test(
+        name = "attribute_%s_test" % case.lower(),
+        src = "attribute/attribute.cpp",
+        defines = ["ATTRIBUTE_" + case],
+        pattern = "constraints? not satisfied|unsatisfied constraints|constraint failure|template constraint failed",
+        deps = ["//:signal"],
+    )
+    for case in [
+        "NOT_EQUALITY_COMPARABLE",
+        "NOT_COPY_CONSTRUCTIBLE",
+    ]
+]
+
+# AS-AB-002: an Attribute is neither copyable nor movable, and the default constructor needs a default-initializable T.
+[
+    as_compile_fail_test(
+        name = "attribute_%s_test" % case.lower(),
+        src = "attribute/attribute.cpp",
+        defines = ["ATTRIBUTE_" + case],
+        pattern = pattern,
+        deps = ["//:signal"],
+    )
+    for case, pattern in {
+        "COPY_CONSTRUCT": "deleted.*Attribute",
+        "MOVE_CONSTRUCT": "deleted.*Attribute",
+        "COPY_ASSIGN": _DELETED_ASSIGN,
+        "MOVE_ASSIGN": _DELETED_ASSIGN,
+        "NO_DEFAULT_CONSTRUCTOR": "no matching constructor|no matching function|constraints? not satisfied|no default constructor",
+    }.items()
+]
+
+# AS-OP-001: Options accepts only bool, int, std::int64_t, double, std::string and std::vector<std::string>.
+[
+    as_compile_fail_test(
+        name = "options_%s_test" % case.lower(),
+        src = "options/options.cpp",
+        defines = [case],
+        pattern = "no matching (member )?function for call to .*%s|%s.*(constraints not satisfied|unsatisfied constraints)" % (func, func),
+        deps = ["//app:options"],
+    )
+    for case, func in {
+        "ADD_FLOAT": "add",
+        "ADD_UNSIGNED": "add",
+        "ADD_VECTOR_OF_INT": "add",
+        "VALUE_FLOAT": "value",
+        "VALUE_FALLBACK_CONST_CHAR_PTR": "value",
+    }.items()
+]

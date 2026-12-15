@@ -1,0 +1,40 @@
+"""as_future: a non-blocking Future/Promise + Context/Executor library for event-loop based C++20 programs."""
+
+module(
+    name = "as_future",
+    version = "0.1.0",
+    compatibility_level = 0,
+)
+
+bazel_dep(name = "rules_cc", version = "0.2.27")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+
+# The default log backend (//log:spdlog). Built with std::format: see `--@spdlog//:use_fmt=false` in .bazelrc.
+bazel_dep(name = "spdlog", version = "1.17.0")
+
+# Standalone asio (not Boost.Asio) for the default executor, //adapters/asio (ADR-0005). Only that package depends on it;
+# code that uses AsioExecutor::ioContext() gets the asio headers through //adapters/asio:asio_executor. It uses
+# @asio//:asio_no_openssl, because the plain @asio target also builds and links OpenSSL. The module declares OpenSSL as a
+# dependency anyway, so it is resolved but never built.
+bazel_dep(name = "asio", version = "1.34.2.bcr.1")
+
+# Command line parsing for //app (Options, ADR-0012). Only //app depends on it, as an implementation dep: no public header
+# includes a Boost header (AS-OP-006). //:as does not depend on Boost.
+bazel_dep(name = "boost.program_options", version = "1.92.0")
+
+# The //testing library (Phase 6) exposes gtest to downstream users, so this is not a dev dependency.
+bazel_dep(name = "googletest", version = "1.18.0.bcr.1")
+
+# Micro-benchmarks (//benchmark). Dev dependency: nothing the library ships depends on it.
+bazel_dep(name = "catch2", version = "3.16.1", dev_dependency = True)
+
+# clang-tidy aspect. Not in the BCR, so it is pinned by commit and only used by this repository.
+# Do not move past 9e54bbb without re-checking: the next commit passes the toolchain's builtin include
+# directories as -isystem, which breaks #include_next of libstdc++/libc++ and makes every run fail.
+bazel_dep(name = "bazel_clang_tidy", version = "0.0.0", dev_dependency = True)
+git_override(
+    module_name = "bazel_clang_tidy",
+    commit = "9e54bbb15d1939a9d030c52f3032886a0b278f98",
+    remote = "https://github.com/erenon/bazel_clang_tidy.git",
+)

@@ -1,0 +1,288 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts")
+
+package(default_visibility = ["//visibility:public"])
+
+licenses(["notice"])
+
+exports_files([
+    "LICENSE",
+    ".clang-format",
+    ".clang-tidy",
+])
+
+# Core library. Never includes asio headers; the default factory lives behind //executor:default_factory (asio by default).
+# Never depends on //executor:default_factory or //log:backend (programs and tests link those).
+cc_library(
+    name = "as",
+    hdrs = ["include/as/version.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    # Headers are checked through the .cpp files that include them (see HeaderFilterRegex in .clang-tidy).
+    # Linting a header as its own translation unit reports `#pragma once in main file`.
+    tags = ["no-clang-tidy-headers"],
+    # Logging only through the facade: the core never depends on a backend (AS-LG-010).
+    deps = [
+        ":assert",
+        ":composition",
+        ":context",
+        ":event_loop",
+        ":executor",
+        ":expected",
+        ":function",
+        ":future",
+        ":thread",
+        ":timer",
+        "//log:api",
+    ],
+)
+
+# Immutable slow-task thresholds (AS-EX-019 / Q32), shared by executors and the internal task runner.
+cc_library(
+    name = "slow_task_limits",
+    hdrs = ["include/as/slow_task_limits.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+)
+
+# The abstract single-threaded executor contract (docs/spec.md, area EX) and the process-wide runtime that hands each
+# thread its executor (area RT). createDefaultExecutorFactory() is declared here and defined by //executor:default_factory.
+# linkstatic: on Linux, a shared libexecutor.so that references the factory fails to link into programs that never call
+# thisThread() (--no-allow-shlib-undefined). A static archive pulls runtime.cpp only when thisThread() is used, so a
+# missing //executor:default_factory stays a link error exactly for those programs.
+cc_library(
+    name = "executor",
+    srcs = ["src/runtime.cpp"],
+    hdrs = [
+        "include/as/detail/live_threads.h",
+        "include/as/executor.h",
+        "include/as/executor_factory.h",
+        "include/as/runtime.h",
+    ],
+    copts = as_copts(),
+    linkstatic = True,
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":assert",
+        ":function",
+        ":timer",
+    ],
+)
+
+# A thread that owns its executor (docs/spec.md, area TH). thread_name.cpp is the one platform file of the core that may
+# use POSIX (instruction.md section 12). linkstatic for the same reason as //:executor: the worker calls thisThread().
+cc_library(
+    name = "thread",
+    srcs = [
+        "src/thread.cpp",
+        "src/thread_name.cpp",
+    ],
+    hdrs = [
+        "include/as/detail/thread_name.h",
+        "include/as/thread.h",
+    ],
+    copts = as_copts(),
+    linkstatic = True,
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":assert",
+        ":executor",
+        ":function",
+        "//log:api",
+    ],
+)
+
+# The optional POSIX-signal interface of an executor (AS-PS-002). Std-only header; AsioExecutor implements it.
+cc_library(
+    name = "signal_capable",
+    hdrs = ["include/as/signal_capable.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+)
+
+# The one timer implementation, armed later on the shared task queue. The core never uses asio to arm it.
+cc_library(
+    name = "timer",
+    srcs = ["src/timer.cpp"],
+    hdrs = [
+        "include/as/detail/timer.h",
+        "include/as/timer.h",
+    ],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":function",
+        ":task_runner",
+        "//log:api",
+    ],
+)
+
+# Context: executor, internal stop source, post, reset, onStop, bind, bindDeferred (docs/spec.md, area CX).
+cc_library(
+    name = "context",
+    srcs = ["src/context.cpp"],
+    hdrs = [
+        "include/as/context.h",
+        "include/as/detail/context_state.h",
+    ],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":assert",
+        ":executor",
+        ":function",
+    ],
+)
+
+# Signal, Subscription and Attribute (docs/spec.md, areas SG, SB and AB; ADR-0011). Not part of //:as: a program pays only when
+# it uses signals.
+# linkstatic for the same reason as //:executor: on Linux a shared libsignal.so would reference the executor factory and the
+# log facade. The headers still depend on :context and :future, so a binary that links //:signal also links those, and on
+# Linux that link needs //executor:default_factory and //log:backend (see signal_test).
+cc_library(
+    name = "signal",
+    srcs = ["src/signal.cpp"],
+    hdrs = [
+        "include/as/attribute.h",
+        "include/as/detail/signal_core.h",
+        "include/as/signal.h",
+        "include/as/subscription.h",
+    ],
+    copts = as_copts(),
+    linkstatic = True,
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":context",
+        ":future",
+    ],
+)
+
+# Promise, Future and their shared one-shot state (docs/spec.md, areas FP and BK). then, map, unwrap and whenOk are here.
+cc_library(
+    name = "future",
+    hdrs = [
+        "include/as/detail/context_bind.h",
+        "include/as/detail/future_continuations.h",
+        "include/as/detail/shared_state.h",
+        "include/as/future.h",
+        "include/as/promise.h",
+    ],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":assert",
+        ":context",
+        ":expected",
+        ":function",
+    ],
+)
+
+# whenAll, whenAny, makeTimeout, expiresIn and execute (docs/spec.md, area CM), built on Future::then().
+cc_library(
+    name = "composition",
+    hdrs = ["include/as/composition.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":context",
+        ":future",
+        ":thread",
+    ],
+)
+
+# The std-only executor: waits on the shared task queue with a condition variable.
+cc_library(
+    name = "event_loop",
+    srcs = ["src/event_loop.cpp"],
+    hdrs = ["include/as/event_loop.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        ":executor",
+        ":slow_task_limits",
+        ":task_runner",
+        ":timer",
+    ],
+)
+
+# The task queue ordered by (due time, post sequence) and the task runner on top of it, shared by every executor
+# (EventLoop here, AsioExecutor and TestExecutor later). Internal: not part of the public API.
+cc_library(
+    name = "task_runner",
+    srcs = [
+        "src/task_queue.cpp",
+        "src/task_runner.cpp",
+    ],
+    hdrs = [
+        "include/as/detail/task_queue.h",
+        "include/as/detail/task_runner.h",
+    ],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":assert",
+        ":function",
+        ":slow_task_limits",
+        "//log:api",
+    ],
+)
+
+# Compile-time checked format string that also captures the caller's source location.
+# Shared by //log:api and the assertions, so it is its own target and not part of //:as.
+cc_library(
+    name = "format",
+    hdrs = ["include/as/detail/format.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+)
+
+# assertThat, fail and check. Contract violations abort in every build type; there is no switch to turn that off.
+cc_library(
+    name = "assert",
+    hdrs = ["include/as/assert.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = ["//log:api"],
+)
+
+# The move-only, type-erased callable behind Executor::Task. Contract violations abort through //:assert.
+cc_library(
+    name = "function",
+    hdrs = ["include/as/function.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [":assert"],
+)
+
+# Expected<T, E>, Failure and Unexpected. Wrong-state access aborts through //:assert; the header never throws.
+cc_library(
+    name = "expected",
+    hdrs = ["include/as/expected.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [":assert"],
+)
+
+# Config consumed by `--config=clang-tidy`.
+filegroup(
+    name = "clang_tidy_config",
+    srcs = [".clang-tidy"],
+)

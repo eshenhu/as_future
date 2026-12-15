@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts", "as_linkopts")
+
+# Stress tests: real threads under the default runtime, synchronised by joins and gates, never sleep. They run in every
+# CI job, and the TSAN job is where they matter most.
+cc_library(
+    name = "stress",
+    testonly = True,
+    hdrs = ["stress.h"],
+    copts = as_copts(),
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        "//:executor",
+        "@googletest//:gtest",
+    ],
+)
+
+# Promises and futures across threads (docs/spec.md, AS-FP-025).
+cc_test(
+    name = "promise_race_test",
+    srcs = ["promise_race_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stress",
+        "//:context",
+        "//:future",
+        "//:thread",
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Foreign-thread bind and bindDeferred wrappers racing Context::reset() on the executor thread
+# (docs/spec.md, AS-CX-010, AS-CX-016, AS-CX-019).
+cc_test(
+    name = "bind_reset_test",
+    srcs = ["bind_reset_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stress",
+        "//:context",
+        "//:future",
+        "//:thread",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A chain across two executors breaking under real threads (docs/spec.md, AS-BK-015).
+cc_test(
+    name = "cross_context_break_test",
+    srcs = ["cross_context_break_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stress",
+        "//:context",
+        "//:future",
+        "//:thread",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A worker Thread producing results while the consumer's context is destroyed (docs/spec.md, AS-CM-015, AS-CX-022).
+cc_test(
+    name = "producer_vs_destruction_test",
+    srcs = ["producer_vs_destruction_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stress",
+        "//:composition",
+        "//:context",
+        "//:future",
+        "//:thread",
+        "//executor:default_factory",
+        "//log:backend",
+        "//testing",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Signals across threads: notify racing Subscription::reset, a signal destroyed by its own subscriber, a context stopping
+# under a notifying thread, and Attribute::set racing subscribe (docs/spec.md, AS-SB-002, AS-SB-003, AS-SG-005, AS-SG-008,
+# AS-SG-010, AS-SG-012, AS-AB-007, AS-AB-008).
+cc_test(
+    name = "signal_race_test",
+    srcs = ["signal_race_test.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        ":stress",
+        "//:context",
+        "//:future",
+        "//:signal",
+        "//:thread",
+        "//executor:default_factory",
+        "//log:backend",
+        "@googletest//:gtest_main",
+    ],
+)

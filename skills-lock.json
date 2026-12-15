@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "cpp-pro": {
+      "source": "sickn33/antigravity-awesome-skills",
+      "sourceType": "github",
+      "skillPath": "skills/cpp-pro/SKILL.md",
+      "computedHash": "5607633ce75230e97dfdf7aa73a3aeeb69ef0e39f97206470134fb819c514072"
+    }
+  }
+}

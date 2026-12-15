@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts", "as_linkopts")
+
+# A small program on as::Application. It is a binary, not a test: `bazel test //...` builds it so the example does not
+# rot, and does not run it. Run it with `bazel run //examples:application`.
+cc_binary(
+    name = "application",
+    testonly = True,
+    srcs = ["application.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:future",
+        "//app:application",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)
+
+# User-model samples. Same rule as :application: binaries, not tests. `bazel test //...` builds them and does not run them,
+# because Application::run and a live executor would hang a test. Run one with `bazel run //examples:<name>`.
+cc_binary(
+    name = "promise_from_thread",
+    testonly = True,
+    srcs = ["promise_from_thread.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:as",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)
+
+cc_binary(
+    name = "chained_then",
+    testonly = True,
+    srcs = ["chained_then.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:as",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)
+
+cc_binary(
+    name = "when_all",
+    testonly = True,
+    srcs = ["when_all.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:as",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)
+
+cc_binary(
+    name = "bind",
+    testonly = True,
+    srcs = ["bind.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:as",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)
+
+cc_binary(
+    name = "when_ok",
+    testonly = True,
+    srcs = ["when_ok.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:as",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)
+
+cc_binary(
+    name = "map_and_then",
+    testonly = True,
+    srcs = ["map_and_then.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:as",
+        "//executor:default_factory",
+        "//log:backend",
+    ],
+)

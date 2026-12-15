@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+# Public API reference. Standard tags only: no custom ALIASES (instruction.md, section 3).
+# Undocumented members stay warnings. Ticket 02 owns the comment prose, so warnings are not errors.
+
+PROJECT_NAME           = "as"
+PROJECT_BRIEF          = "API reference"
+OUTPUT_DIRECTORY       = docs/api-reference
+HTML_OUTPUT            = html
+CREATE_SUBDIRS         = NO
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO
+SHOW_INCLUDE_FILES     = NO
+INCLUDE_GRAPH          = NO
+INCLUDED_BY_GRAPH      = NO
+CALL_GRAPH             = NO
+CALLER_GRAPH           = NO
+DIRECTORY_GRAPH        = NO
+SOURCE_BROWSER         = NO
+VERBATIM_HEADERS       = NO
+INLINE_SOURCES         = NO
+WARN_IF_UNDOCUMENTED   = YES
+WARN_AS_ERROR          = NO
+ALIASES                =
+QUIET                  = YES
+
+INPUT                  = include/as \
+                         log/include \
+                         adapters/asio/include \
+                         app/include
+RECURSIVE              = YES
+FILE_PATTERNS          = *.h
+EXCLUDE                = include/as/detail \
+                         app/include/as/app/detail \
+                         testing
+EXCLUDE_PATTERNS       = */detail/* \
+                         */testing/*
+EXCLUDE_SYMBOLS        = *::detail \
+                         *::detail::*

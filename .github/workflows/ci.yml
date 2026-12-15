@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+name: ci
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gcc13
+            os: ubuntu-24.04
+            packages: g++-13
+            cc: gcc-13
+            cxx: g++-13
+            bazel_args: ""
+          - name: linux-clang18
+            os: ubuntu-24.04
+            packages: clang-18
+            cc: clang-18
+            cxx: clang++-18
+            bazel_args: ""
+          - name: linux-clang18-asan-ubsan
+            os: ubuntu-24.04
+            packages: clang-18
+            cc: clang-18
+            cxx: clang++-18
+            bazel_args: --config=asan --config=ubsan
+          - name: linux-clang18-tsan
+            os: ubuntu-24.04
+            packages: clang-18
+            cc: clang-18
+            cxx: clang++-18
+            bazel_args: --config=tsan
+          - name: macos-homebrew-llvm
+            os: macos-15
+            packages: ""
+            cc: ""
+            cxx: ""
+            bazel_args: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install compiler (Linux)
+        if: matrix.packages != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.packages }}
+
+      # macOS builds with Homebrew LLVM and its own libc++ (see instruction.md, section 11).
+      - name: Install and configure LLVM (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm
+          LLVM="$(brew --prefix llvm)"
+          # Use the stable symlink: Bazel lists it as a system include directory, the versioned or Xcode path is not.
+          SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
+          test -d "${SDK}" || SDK="$(xcrun --show-sdk-path)"
+          cat > user.bazelrc <<EOF
+          build --repo_env=CC=${LLVM}/bin/clang
+          build --repo_env=CXX=${LLVM}/bin/clang++
+          build --action_env=PATH=${LLVM}/bin:/usr/bin:/bin:/usr/sbin:/sbin
+          build --copt=-isysroot${SDK}
+          build --host_copt=-isysroot${SDK}
+          build --linkopt=-isysroot${SDK}
+          build --host_linkopt=-isysroot${SDK}
+          build --cxxopt=-stdlib=libc++
+          build --host_cxxopt=-stdlib=libc++
+          build --linkopt=-stdlib=libc++
+          build --host_linkopt=-stdlib=libc++
+          build --linkopt=-L${LLVM}/lib/c++
+          build --linkopt=-Wl,-rpath,${LLVM}/lib/c++
+          build --host_linkopt=-L${LLVM}/lib/c++
+          build --host_linkopt=-Wl,-rpath,${LLVM}/lib/c++
+          EOF
+
+      - uses: bazel-contrib/setup-bazel@0.19.1
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ matrix.name }}
+          repository-cache: true
+
+      - name: Test
+        run: |
+          COMPILER_ARGS=""
+          if [ -n "${{ matrix.cc }}" ]; then
+            COMPILER_ARGS="--repo_env=CC=${{ matrix.cc }} --repo_env=CXX=${{ matrix.cxx }}"
+          fi
+          bazel test //... --config=ci $COMPILER_ARGS ${{ matrix.bazel_args }}

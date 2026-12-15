@@ -1,0 +1,8 @@
+/bazel-*
+/user.bazelrc
+/compile_commands.json
+/.cache/
+.DS_Store
+__pycache__/
+.worktrees/
+/docs/api-reference/

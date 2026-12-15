@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts")
+
+package(default_visibility = ["//visibility:public"])
+
+# The asio executor and its factory class. This package is the only one that includes asio headers: the core //:as never
+# does (AS-RT-008). The asio headers come from @asio as system headers (-isystem), so they compile warning-free under
+# --config=ci and clang-tidy does not lint them.
+cc_library(
+    name = "asio_executor",
+    srcs = ["src/asio_executor.cpp"],
+    hdrs = ["include/as/adapters/asio_executor.h"],
+    copts = as_copts(),
+    strip_include_prefix = "include",
+    tags = ["no-clang-tidy-headers"],
+    deps = [
+        "//:assert",
+        "//:executor",
+        "//:signal_capable",
+        "//:slow_task_limits",
+        "//:task_runner",
+        "//:timer",
+        "@asio//:asio_no_openssl",
+    ],
+)
+
+# Defines createDefaultExecutorFactory() with AsioExecutorFactory: the default of //executor:default_factory.
+# alwayslink: nothing but //:executor refers to createDefaultExecutorFactory(), and static libraries are searched in
+# dependency order, so the factory object must be pulled in unconditionally.
+cc_library(
+    name = "factory",
+    srcs = ["src/asio_executor_factory.cpp"],
+    alwayslink = True,
+    copts = as_copts(),
+    deps = [
+        ":asio_executor",
+        "//:executor",
+    ],
+)

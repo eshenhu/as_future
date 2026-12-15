@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//bazel:copts.bzl", "as_copts")
+
+# AS-RT-008: the core target //:as includes no asio headers, because nothing in its dependency closure is asio.
+genquery(
+    name = "core_deps",
+    expression = "deps(//:as)",
+    scope = ["//:as"],
+)
+
+genrule(
+    name = "core_has_no_asio",
+    srcs = [":core_deps"],
+    outs = ["core_has_no_asio.txt"],
+    cmd = "if grep -E '^@+asio' $<; then echo '//:as depends on asio (AS-RT-008)' >&2; exit 1; fi; touch $@",
+)
+
+build_test(
+    name = "core_has_no_asio_test",
+    targets = [":core_has_no_asio"],
+)
+
+# AS-OP-006: no public header of //app includes a Boost header. Two checks:
+# 1. The scan below fails when a public header names a Boost header.
+# 2. header_check.cpp includes the header through //app:options, whose Boost dependency is an implementation_dep, so the
+#    compile has no Boost include path and fails if the header needs one.
+sh_test(
+    name = "app_headers_have_no_boost_test",
+    srcs = ["check_no_boost_includes.sh"],
+    args = ["$(locations //app:public_headers)"],
+    data = ["//app:public_headers"],
+)
+
+cc_library(
+    name = "app_header_check",
+    srcs = ["app_header_check.cpp"],
+    copts = as_copts(),
+    deps = ["//app:options"],
+)
+
+build_test(
+    name = "app_headers_compile_without_boost_test",
+    targets = [":app_header_check"],
+)
+
+# The core never depends on //app or Boost (ADR-0012).
+genquery(
+    name = "core_deps_for_app",
+    expression = "deps(//:as)",
+    scope = ["//:as"],
+)
+
+genrule(
+    name = "core_has_no_app_or_boost",
+    srcs = [":core_deps_for_app"],
+    outs = ["core_has_no_app_or_boost.txt"],
+    cmd = "if grep -E '^(//app|@+boost)' $<; then echo '//:as depends on //app or Boost (ADR-0012)' >&2; exit 1; fi; touch $@",
+)
+
+build_test(
+    name = "core_has_no_app_or_boost_test",
+    targets = [":core_has_no_app_or_boost"],
+)

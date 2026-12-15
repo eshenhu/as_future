@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+#
+# Upstream clang-tidy checks only (no vendor-specific checks, see docs/adr/0001).
+# Run: bazel build //... --config=clang-tidy --config=ci
+#
+# Disabled checks, with the reason:
+#   modernize-use-trailing-return-type  stylistic; we use leading return types
+#   readability-identifier-length       short names such as `f` and `i` are idiomatic
+#   readability-magic-numbers, cppcoreguidelines-avoid-magic-numbers
+#                                       too noisy in tests and benchmarks
+#   bugprone-easily-swappable-parameters  fires on many valid (T, T) signatures
+#   misc-non-private-member-variables-in-classes, cppcoreguidelines-non-private-member-variables-in-classes
+#                                       plain structs with public data are fine
+#   misc-include-cleaner                disagrees with umbrella headers
+#   misc-header-include-cycle           Future and Promise are mutual umbrella headers by design
+#   cppcoreguidelines-macro-usage       the log API needs macros (AS_LOG_*)
+#   cppcoreguidelines-avoid-do-while    needed by statement-like macros
+#   cppcoreguidelines-pro-type-vararg, cppcoreguidelines-pro-bounds-array-to-pointer-decay
+#                                       fire inside gtest macros
+#   cert-err58-cpp, cppcoreguidelines-avoid-non-const-global-variables
+#                                       fire on every gtest TEST() expansion
+Checks: |-
+  -*,
+  bugprone-*,
+  cert-*,
+  concurrency-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -bugprone-easily-swappable-parameters,
+  -misc-non-private-member-variables-in-classes,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -misc-include-cleaner,
+  -misc-header-include-cycle,
+  -cppcoreguidelines-macro-usage,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cert-err58-cpp,
+  -cppcoreguidelines-avoid-non-const-global-variables
+
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(include|src|testing)/as/.*|.*/test/.*'
+FormatStyle: file
+
+CheckOptions:
+  readability-identifier-naming.NamespaceCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.ConceptCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+  readability-identifier-naming.FunctionCase: camelBack
+  readability-identifier-naming.MethodCase: camelBack
+  readability-identifier-naming.VariableCase: camelBack
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.PrivateMemberCase: camelBack
+  readability-identifier-naming.PrivateMemberPrefix: m_
+  readability-identifier-naming.ProtectedMemberCase: camelBack
+  readability-identifier-naming.ProtectedMemberPrefix: m_
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE

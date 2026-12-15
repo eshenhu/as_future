@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 eshenhu
+
+load("//bazel:copts.bzl", "as_copts", "as_linkopts")
+
+# Catch2 micro-benchmarks (instruction.md section 9). They are binaries, not tests: `bazel test //...` builds them in CI so
+# that they do not rot, but never runs them. Run one with `bazel run --config=opt //benchmark:executor_throughput`.
+cc_binary(
+    name = "executor_throughput",
+    testonly = True,
+    srcs = ["executor_throughput.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:event_loop",
+        "//:executor",
+        "//:slow_task_limits",
+        "//adapters/asio:asio_executor",
+        "//log:backend",
+        "@catch2//:catch2_main",
+    ],
+)
+
+# Cost of the async building blocks: then, map, bind, whenAll, whenAny, signal notifications.
+cc_binary(
+    name = "async_paths",
+    testonly = True,
+    srcs = ["async_paths.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:composition",
+        "//:context",
+        "//:event_loop",
+        "//:future",
+        "//:signal",
+        "//executor:default_factory",
+        "//log:backend",
+        "@catch2//:catch2_main",
+    ],
+)
+
+# Cost of the slow-task checks.
+cc_binary(
+    name = "diagnostics_overhead",
+    testonly = True,
+    srcs = ["diagnostics_overhead.cpp"],
+    copts = as_copts(),
+    linkopts = as_linkopts(),
+    deps = [
+        "//:event_loop",
+        "//:slow_task_limits",
+        "//log:backend",
+        "@catch2//:catch2_main",
+    ],
+)
